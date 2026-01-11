@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>The Journey Home</title>
+    <style>
+        /* --- 1. CORE SETUP --- */
+        :root {
+            --neon-blue: #00f3ff;
+            --gold-glow: #ffae00;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            background-color: #000;
+            overflow: hidden;
+            font-family: 'Cinzel', serif;
+            width: 100vw; height: 100vh;
+            color: white;
+            display: flex; justify-content: center; align-items: center;
+            overscroll-behavior: none; /* No bounce scroll */
+        }
+
+        /* --- 2. LAYERS --- */
+        .layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* START SCREEN (New) */
+        #start-screen {
+            z-index: 999;
+            background: #000;
+            pointer-events: auto;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transition: opacity 1s;
+        }
+
+        #start-btn {
+            background: transparent;
+            color: var(--neon-blue);
+            font-family: 'Courier New', monospace;
+            font-size: clamp(1rem, 4vw, 2rem);
+            padding: 15px 40px;
+            border: 2px solid var(--neon-blue);
+            box-shadow: 0 0 20px var(--neon-blue), inset 0 0 20px var(--neon-blue);
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 5px;
+            animation: pulseBtn 2s infinite;
+        }
+
+        /* Scenes */
+        #space-layer { z-index: 10; transition: opacity 2s; }
+        #earth-layer { z-index: 20; display: flex; justify-content: center; align-items: center; perspective: 1000px; opacity: 0; transition: opacity 1s; }
+        #forest-layer {
+            z-index: 30; opacity: 0;
+            background: linear-gradient(to bottom, #050814 0%, #1a237e 60%, #000 100%);
+            transition: opacity 3s; overflow: hidden; display: none;
+        }
+        
+        /* FX Layers */
+        #dom-layer { z-index: 35; overflow: hidden; }
+        #celebration-canvas { z-index: 40; pointer-events: none; }
+        #scratch-canvas { z-index: 100; touch-action: none; cursor: crosshair; pointer-events: auto; display: none; /* Hidden until start */ }
+        
+        /* UI */
+        #ui-layer { z-index: 90; pointer-events: none; text-align: center; width: 100%; height: 100%; display: none; }
+        #whiteout { position: absolute; top:0; left:0; width:100%; height:100%; background:white; z-index: 50; opacity: 0; pointer-events: none; transition: opacity 2s; }
+
+        /* --- 3. SCENERY ASSETS --- */
+        /* Earth */
+        #earth-3d {
+            width: 40vmin; height: 40vmin; border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #4facfe, #00f2fe, #00458f, #000);
+            box-shadow: 0 0 50px rgba(0, 150, 255, 0.6);
+            transform-style: preserve-3d; transition: transform 3s ease-in; position: relative;
+        }
+        #earth-3d::before {
+            content: ''; position: absolute; top:0; left:0; width:100%; height:100%; border-radius:50%;
+            background: url('https://upload.wikimedia.org/wikipedia/commons/thumb/2/22/Earth_Western_Hemisphere_transparent_background.png/1024px-Earth_Western_Hemisphere_transparent_background.png');
+            background-size: cover; opacity: 0.9; animation: spinEarth 60s linear infinite;
+        }
+
+        /* Forest */
+        .moon { position: absolute; top: 10%; right: 10%; width: 15vmin; height: 15vmin; background: #fff; border-radius: 50%; box-shadow: 0 0 40px rgba(255,255,255,0.8); }
+        .mountain-range { position: absolute; bottom: 30%; width: 100%; height: 40%; background: linear-gradient(to top, #050814, #121836); clip-path: polygon(0% 100%, 15% 30%, 30% 70%, 50% 20%, 70% 60%, 85% 40%, 100% 70%, 100% 100%); }
+        .river-container { position: absolute; bottom: 0; width: 100%; height: 35%; perspective: 600px; background: #000; overflow: hidden; }
+        .river-surface { width: 200%; height: 100%; margin-left: -50%; background: linear-gradient(to bottom, #1a237e, #000); transform: rotateX(60deg); opacity: 0.8; animation: flowWater 10s infinite linear; }
+
+        /* Text & UI Items */
+        .title-container { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -60%); text-align: center; opacity: 0; animation: revealTitle 2s 4s forwards; z-index: 50; width: 90%; }
+        .title-main { font-size: clamp(3rem, 10vw, 6rem); font-weight: bold; color: #fff; text-transform: uppercase; text-shadow: 0 0 20px var(--gold-glow); margin-bottom: 10px; line-height: 1.1; }
+        .title-sub { font-size: clamp(1rem, 3vw, 1.5rem); color: #ccc; text-transform: uppercase; letter-spacing: 5px; font-family: sans-serif; }
+
+        #clean-ui { position: absolute; bottom: 10%; width: 80%; max-width: 300px; left: 50%; transform: translateX(-50%); }
+        #clean-bar { height: 8px; background: rgba(255,255,255,0.2); width: 100%; border-radius: 4px; overflow: hidden; margin-top: 10px; }
+        #clean-fill { height: 100%; background: var(--neon-blue); width: 0%; transition: width 0.1s; }
+        #story-text { font-family: 'Courier New', monospace; font-size: clamp(1.2rem, 5vw, 2rem); color: white; text-shadow: 0 0 10px black; position: absolute; top: 40%; width: 90%; left: 5%; opacity: 0; transition: opacity 0.5s; }
+        #bypass { margin-top: 15px; background: rgba(0,0,0,0.5); border: 1px solid var(--neon-blue); color: var(--neon-blue); padding: 12px 30px; font-size: 1rem; cursor: pointer; opacity: 0; transition: opacity 1s; font-family: 'Courier New', monospace; border-radius: 5px; }
+
+        /* Assets */
+        .balloon { position: absolute; bottom: -150px; width: 30px; height: 40px; border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; box-shadow: inset -5px -5px 10px rgba(0,0,0,0.3); animation: floatBalloon 6s ease-in forwards; }
+        .lantern { position: absolute; width: 15px; height: 25px; background: radial-gradient(circle, #ffeb3b, #ff9800); border-radius: 4px; box-shadow: 0 0 15px rgba(255, 165, 0, 0.6); animation: floatUp 8s linear forwards; }
+
+        /* Animations */
+        @keyframes spinEarth { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes flowWater { from { background-position: 0 0; } to { background-position: 0 100px; } }
+        @keyframes revealTitle { from { opacity: 0; transform: translate(-50%, -50%) scale(0.9); } to { opacity: 1; transform: translate(-50%, -60%) scale(1); } }
+        @keyframes floatUp { 0% { bottom: -50px; opacity: 0; } 10% { opacity: 1; } 100% { bottom: 100%; opacity: 0; } }
+        @keyframes floatBalloon { 0% { transform: translateY(0) rotate(0deg); opacity: 1; } 100% { transform: translateY(-120vh) rotate(20deg); opacity: 0; } }
+        @keyframes pulseBtn { 0% { box-shadow: 0 0 20px var(--neon-blue); } 50% { box-shadow: 0 0 40px var(--neon-blue), 0 0 10px white; } 100% { box-shadow: 0 0 20px var(--neon-blue); } }
+
+    </style>
+</head>
+<body>
+
+    <div id="start-screen" class="layer">
+        <h1 style="margin-bottom: 20px; font-size: clamp(2rem, 5vw, 4rem);">SYSTEM READY</h1>
+        <button id="start-btn" onclick="startExperience()">INITIATE LAUNCH</button>
+        <p style="margin-top: 15px; color: #666; font-family: sans-serif; font-size: 0.8rem;">Recommended: Sound On • Full Brightness</p>
+    </div>
+
+    <div id="space-layer" class="layer"><canvas id="space-canvas"></canvas></div>
+    <div id="earth-layer" class="layer"><div id="earth-3d"></div></div>
+    <div id="whiteout"></div>
+    
+    <div id="forest-layer" class="layer">
+        <div class="moon"></div>
+        <div class="mountain-range"></div>
+        <div class="river-container"><div class="river-surface"></div></div>
+        <div class="title-container">
+            <div class="title-main">Happy<br>Birthday</div>
+            <div class="title-sub">Let the Celebrations Begin</div>
+        </div>
+    </div>
+    
+    <div id="dom-layer" class="layer"></div>
+    <canvas id="celebration-canvas" class="layer"></canvas>
+    <canvas id="scratch-canvas"></canvas>
+    
+    <div id="ui-layer" class="layer">
+        <div id="story-text"></div>
+        <div id="clean-ui">
+            <div style="font-size: 14px; color: #ccc; font-family: 'Courier New', monospace; letter-spacing: 1px;">SENSOR CLEANING REQUIRED</div>
+            <div id="clean-bar"><div id="clean-fill"></div></div>
+            <button id="bypass" onclick="autoClean()">AUTO-CLEAN</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. FULLSCREEN & START LOGIC ---
+        function startExperience() {
+            const elem = document.documentElement;
+            
+            // Trigger Fullscreen
+            if (elem.requestFullscreen) { elem.requestFullscreen(); } 
+            else if (elem.webkitRequestFullscreen) { elem.webkitRequestFullscreen(); } // Safari
+            else if (elem.msRequestFullscreen) { elem.msRequestFullscreen(); } // IE11
+
+            // Hide Start Screen
+            const startScreen = document.getElementById('start-screen');
+            startScreen.style.opacity = 0;
+            setTimeout(() => {
+                startScreen.style.display = 'none';
+                
+                // Show interaction layers
+                document.getElementById('scratch-canvas').style.display = 'block';
+                document.getElementById('ui-layer').style.display = 'block';
+                
+                // Init Engine
+                resize(); 
+                drawDirt(); 
+                renderSpace();
+            }, 1000);
+        }
+
+        // --- 2. ENGINE SETUP ---
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        const STAR_COUNT = isMobile ? 400 : 1000;
+        
+        const spaceCvs = document.getElementById('space-canvas');
+        const scratchCvs = document.getElementById('scratch-canvas');
+        const partyCvs = document.getElementById('celebration-canvas');
+        const sCtx = spaceCvs.getContext('2d');
+        const cCtx = scratchCvs.getContext('2d');
+        const pCtx = partyCvs.getContext('2d');
+        
+        let w, h;
+        function resize() {
+            w = window.innerWidth; h = window.innerHeight;
+            spaceCvs.width = w; spaceCvs.height = h;
+            scratchCvs.width = w; scratchCvs.height = h;
+            partyCvs.width = w; partyCvs.height = h;
+            if(!isClean && document.getElementById('scratch-canvas').style.display === 'block') drawDirt();
+        }
+        window.addEventListener('resize', resize);
+
+        // --- 3. SPACE RENDERER ---
+        let stars=[]; let speed=0.5; let zMax=2000;
+        let planets = [ {c:"#c1440e",s:30}, {c:"#d8ca9d",s:80}, {c:"#e3e0c0",s:60,r:true} ];
+        let activePlanets=[];
+
+        for(let i=0; i<STAR_COUNT; i++) stars.push({x:(Math.random()-0.5)*w*2, y:(Math.random()-0.5)*h*2, z:Math.random()*zMax});
+
+        function renderSpace() {
+            sCtx.fillStyle="black"; sCtx.fillRect(0,0,w,h);
+            sCtx.fillStyle="white";
+            stars.forEach(s=>{
+                s.z-=speed; if(s.z<=0){s.z=zMax;s.x=(Math.random()-0.5)*w*2;s.y=(Math.random()-0.5)*h*2;}
+                let x=(s.x/s.z)*w+w/2; let y=(s.y/s.z)*h+h/2; let sz=(1-s.z/zMax)*2;
+                if(speed>10){
+                    sCtx.strokeStyle=`rgba(255,255,255,${1-s.z/zMax})`; sCtx.lineWidth=sz;
+                    sCtx.beginPath(); sCtx.moveTo((s.x/(s.z+speed))*w+w/2, (s.y/(s.z+speed))*h+h/2); sCtx.lineTo(x,y); sCtx.stroke();
+                } else { sCtx.beginPath(); sCtx.arc(x,y,sz,0,Math.PI*2); sCtx.fill(); }
+            });
+            activePlanets.forEach((p,i)=>{
+                p.z-=speed; if(p.z<-100){activePlanets.splice(i,1);return;}
+                let k=800/p.z; let x=p.x*k+w/2; let y=p.y*k+h/2; let s=p.size*k;
+                if(p.z>0){
+                    sCtx.fillStyle=p.c; sCtx.beginPath(); sCtx.arc(x,y,s,0,Math.PI*2); sCtx.fill();
+                    sCtx.fillStyle="rgba(0,0,0,0.5)"; sCtx.beginPath(); sCtx.arc(x+s*0.2,y,s*0.9,0,Math.PI*2); sCtx.fill();
+                    if(p.r){ sCtx.strokeStyle="rgba(200,200,200,0.5)";sCtx.lineWidth=s*0.3;sCtx.beginPath();sCtx.ellipse(x,y,s*2,s*0.5,-0.2,0,Math.PI*2);sCtx.stroke(); }
+                }
+            });
+            requestAnimationFrame(renderSpace);
+        }
+
+        // --- 4. CLEANING MECHANIC ---
+        let isClean=false; let progress=0; let isScrubbing=false;
+        function drawDirt(){ 
+            cCtx.fillStyle="#111"; cCtx.fillRect(0,0,w,h); 
+            let dc=isMobile?100:300; for(let i=0;i<dc;i++){cCtx.fillStyle="rgba(60,60,60,0.5)";cCtx.beginPath();cCtx.arc(Math.random()*w,Math.random()*h,Math.random()*50,0,Math.PI*2);cCtx.fill();}
+        }
+        function scrub(e){
+            if(isClean)return; if(e.type==='touchmove')e.preventDefault();
+            if(!isScrubbing&&e.type.includes('mouse'))return;
+            const r=scratchCvs.getBoundingClientRect();
+            const x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
+            const y=(e.touches?e.touches[0].clientY:e.clientY)-r.top;
+            cCtx.globalCompositeOperation='destination-out'; cCtx.beginPath(); 
+            let bs=isMobile?100:80; cCtx.arc(x,y,bs,0,Math.PI*2); cCtx.fill();
+            progress+=1.5; document.getElementById('clean-fill').style.width=Math.min(100,progress)+"%";
+            if(progress>=100)finishClean();
+        }
+        scratchCvs.addEventListener('mousedown',(e)=>{isScrubbing=true;scrub(e)}); window.addEventListener('mouseup',()=>isScrubbing=false); window.addEventListener('mousemove',scrub);
+        scratchCvs.addEventListener('touchstart',(e)=>{isScrubbing=true;scrub(e)},{passive:false}); window.addEventListener('touchend',()=>isScrubbing=false); scratchCvs.addEventListener('touchmove',scrub,{passive:false});
+        function finishClean(){ if(isClean)return; isClean=true; document.getElementById('clean-ui').style.opacity=0; scratchCvs.style.transition="opacity 1s"; scratchCvs.style.opacity=0; setTimeout(()=>{scratchCvs.style.display='none';startJourney();},1000); }
+        function autoClean(){progress=100;finishClean();}
+        setTimeout(()=>{if(!isClean)document.getElementById('bypass').style.opacity=1;}, isMobile?2000:4000);
+
+        // --- 5. JOURNEY LOGIC ---
+        const msgEl=document.getElementById('story-text');
+        function showMsg(txt,c="#fff"){ msgEl.innerText=txt; msgEl.style.color=c; msgEl.style.opacity=1; setTimeout(()=>msgEl.style.opacity=0,2500); }
+        function spawnPlanet(idx){ activePlanets.push({...planets[idx], x:(Math.random()-0.5)*w*0.8, y:(Math.random()-0.5)*h*0.8, z:zMax, size:planets[idx].s}); }
+        function startJourney(){
+            let accel=setInterval(()=>{speed+=0.5;if(speed>40)clearInterval(accel);},50);
+            showMsg("WARP ENGAGED", "#00f3ff");
+            setTimeout(()=>{showMsg("PASSING MARS", "#c1440e");spawnPlanet(0);},2000);
+            setTimeout(()=>{showMsg("PASSING JUPITER", "#d8ca9d");spawnPlanet(1);},5000);
+            setTimeout(()=>{showMsg("EARTH DETECTED", "#4facfe");},8000);
+            setTimeout(startLanding,11000);
+        }
+        function startLanding(){
+            let decel=setInterval(()=>{speed*=0.9;if(speed<0.2){speed=0.2;clearInterval(decel);}},50);
+            document.getElementById('earth-layer').style.opacity=1;
+            setTimeout(()=>{ showMsg("ENTERING ATMOSPHERE", "#fff"); document.getElementById('earth-3d').style.transform=isMobile?"scale(30)":"scale(20)"; },1000);
+            setTimeout(()=>{ document.getElementById('whiteout').style.opacity=1; },2500);
+            setTimeout(()=>{
+                document.getElementById('space-layer').style.display='none';
+                document.getElementById('earth-layer').style.display='none';
+                document.getElementById('forest-layer').style.display='block';
+                setTimeout(()=>{
+                    document.getElementById('whiteout').style.opacity=0;
+                    document.getElementById('forest-layer').style.opacity=1;
+                    startCelebration();
+                },100);
+            },4500);
+        }
+
+        // --- 6. CELEBRATION ---
+        let particles=[]; const colors=['#f00','#0f0','#00f','#ff0','#0ff','#f0f'];
+        function startCelebration(){
+            setInterval(()=>{createFirework(Math.random()*w, Math.random()*h*0.5);},1000);
+            setInterval(()=>{createPopper(0,h);createPopper(w,h);},2500);
+            setInterval(()=>{createBalloon();},800);
+            setInterval(()=>{createLantern();},1500);
+            loopCanvas();
+        }
+        function createFirework(x,y){
+            const c=colors[Math.floor(Math.random()*colors.length)];
+            let pc=isMobile?30:60;
+            for(let i=0;i<pc;i++) particles.push({x:x,y:y,vx:(Math.random()-0.5)*10,vy:(Math.random()-0.5)*10,life:100,color:c,size:Math.random()*3+1,type:'fw'});
+        }
+        function createPopper(x,y){
+            let pc=isMobile?20:40;
+            for(let i=0;i<pc;i++) particles.push({x:x,y:y,vx:(Math.random()-0.5)*15+(x===0?10:-10),vy:(Math.random()-1)*15,life:150,color:colors[Math.floor(Math.random()*colors.length)],size:Math.random()*5+3,type:'cf',g:0.2});
+        }
+        function loopCanvas(){
+            pCtx.clearRect(0,0,w,h);
+            for(let i=0;i<particles.length;i++){
+                let p=particles[i]; p.x+=p.vx; p.y+=p.vy; p.life--;
+                if(p.type==='cf'){ p.vy+=p.g; p.vx*=0.95; pCtx.globalAlpha=p.life/150; pCtx.fillStyle=p.color; pCtx.fillRect(p.x,p.y,p.size,p.size); }
+                else{ p.vy+=0.05; p.vx*=0.95; pCtx.globalAlpha=p.life/100; pCtx.fillStyle=p.color; pCtx.beginPath(); pCtx.arc(p.x,p.y,p.size,0,Math.PI*2); pCtx.fill(); }
+                if(p.life<=0){particles.splice(i,1);i--;}
+            }
+            requestAnimationFrame(loopCanvas);
+        }
+        const dom=document.getElementById('dom-layer');
+        function createBalloon(){ const b=document.createElement('div');b.className='balloon';b.style.left=Math.random()*90+5+'%';b.style.backgroundColor=colors[Math.floor(Math.random()*colors.length)];dom.appendChild(b);setTimeout(()=>b.remove(),6000); }
+        function createLantern(){ const l=document.createElement('div');l.className='lantern';l.style.left=Math.random()*100+'%';l.style.bottom='-50px';dom.appendChild(l);setTimeout(()=>l.remove(),8000); }
+
+    </script>
+</body>
+</html>
